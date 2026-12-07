@@ -155,10 +155,8 @@ def tile(x, y, tl, tr, br, bl):
 
 
 def sprite(n, cx, by, r, t):
-    jx = cx + round(r(1) * 4 - 2)  # nudge plants and boats off the grid a little
+    jx = cx + round(r(1) * 4 - 2)  # nudge plants off the grid a little
     jy = by + round(r(2) * 4 - 2)
-    if n == 0:
-        return f'<use href="#boat" x="{jx}" y="{jy}" fill="{pick(t["roofs"], r(3))}"/>'
     if n == 1:
         flower = f'<circle cx="{jx + 5}" cy="{jy - 2}" r="1.5" fill="{pick(t["flowers"], r(5))}"/>' if r(4) < .35 else ''
         return f'<use href="#grass" x="{jx}" y="{jy}"/>{flower}'
@@ -182,6 +180,71 @@ def building(n, cx, by, r, t):
     return (f'<g transform="translate({cx} {by})"><ellipse cx="2" rx="10" ry="2.6" fill="{t["shade"]}" opacity=".18"/>'
             f'<rect x="-7" y="{-h}" width="14" height="{h}" rx="2" fill="{wall}"/>'
             f'<rect x="-8" y="{-h - 4}" width="16" height="5" rx="2" fill="{roof}"/>{windows}</g>')
+
+
+SPEED = 8  # boat speed in pixels per second
+BOB = 2.6  # seconds for one gentle bob up and down
+
+
+def boat(w, d, lo, hi, r, t):
+    """A boat that sails back and forth between the columns lo and hi of its row, then returns to where it started,
+    so the loop is seamless. It eases into each turn and faces the way it's going."""
+    cx, by = (w + 1) * S + S // 2, (d + 1) * S + 15 + round(r(2) * 4 - 2)
+    # Stop 3px short of the end tiles' centres. The hull is 14px wide, so it stays 6px inside the water, clear of
+    # the sand (which reaches 3px into neighbouring tiles) and of the next boat's stretch of water.
+    right = max(0, (hi - w) * S - 3)
+    left = min(0, (lo - w) * S + 3)
+    points = [x for i, x in enumerate([0, right, left, 0]) if i == 0 or x != [0, right, left][i - 1]]
+    hull = pick(t['roofs'], r(3))
+    bob = (f'<animateTransform attributeName="transform" type="translate" values="0 0;0 -.8;0 0" dur="{BOB}s" '
+           f'begin="-{r(6) * BOB:.2f}s" repeatCount="indefinite"/>')
+    if len(points) < 2:  # boxed in, so it just bobs where it is
+        return f'<g transform="translate({cx} {by})"><g>{bob}<use href="#boat" fill="{hull}"/></g></g>'
+
+    legs = list(zip(points, points[1:]))
+    total = sum(abs(b - a) for a, b in legs)
+    times, so_far = [0], 0
+    for a, b in legs:
+        so_far += abs(b - a)
+        times.append(so_far / total)
+    dur = f'{total / SPEED:.1f}s'
+    key_times = ';'.join(f'{k:.4f}' for k in times)
+    sail = (f'<animateTransform attributeName="transform" type="translate" values="{";".join(f"{x} 0" for x in points)}" '
+            f'keyTimes="{key_times}" calcMode="spline" keySplines="{";".join([".45 0 .55 1"] * len(legs))}" '
+            f'dur="{dur}" repeatCount="indefinite"/>')
+    # Flip to face left on the legs that head left. Discrete values switch at the start of each leg.
+    facing = ';'.join('1 1' if b > a else '-1 1' for a, b in legs)
+    turn = (f'<animateTransform attributeName="transform" type="scale" values="{facing}" '
+            f'keyTimes="{";".join(f"{k:.4f}" for k in times[:-1])}" calcMode="discrete" dur="{dur}" repeatCount="indefinite"/>')
+    return (f'<g transform="translate({cx} {by})"><g>{sail}<g>{bob}'
+            f'<use href="#boat" fill="{hull}">{turn}</use></g></g></g>')
+
+
+def boat_routes(grid, count, is_boat):
+    """For each boat, the stretch of its row it may sail: tiles that are water with water above and below, so the
+    boat never touches a beach, a cliff or anything standing on the land. Boats sharing a stretch split it between
+    them, so they never pass through each other."""
+    weeks = len(grid)
+
+    def clear(w, d):
+        return -1 <= w <= weeks and not (count(w, d) or count(w, d - 1) or count(w, d + 1))
+
+    routes = {}
+    for d in range(7):
+        row = [w for w in range(weeks) if is_boat(w, d)]
+        for w in row:
+            lo = hi = w
+            while clear(lo - 1, d):
+                lo -= 1
+            while clear(hi + 1, d):
+                hi += 1
+            routes[w, d] = [lo, hi]
+        for a, b in zip(row, row[1:]):
+            if routes[a, d][1] >= b:  # same stretch of water
+                mid = (a + b) // 2
+                routes[a, d][1] = mid
+                routes[b, d][0] = mid + 1
+    return routes
 
 
 def town_board(stats, t, width, top):
@@ -209,6 +272,11 @@ def render(grid, t, stats=None):
     def count(w, d):
         return day(w, d) or 0
 
+    def is_boat(w, d):  # boats start on real days with water on all four sides
+        return (day(w, d) == 0 and rand(w, d, 4) < .1
+                and not any(count(w + a, d + b) for a, b in [(-1, 0), (1, 0), (0, -1), (0, 1)]))
+
+    routes = boat_routes(grid, count, is_boat)
     land, waves, things = '', '', ''
     for d in range(-1, 8):
         for w in range(-1, weeks + 1):
@@ -219,8 +287,8 @@ def render(grid, t, stats=None):
                 corners = [0 if count(w + dw, d) or count(w, d + dd) else 7 for dw, dd in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
                 land += tile(x, y, *corners)
                 things += sprite(n, x + S // 2, y + 15, r, t)
-            elif day(w, d) == 0 and not any(count(w + a, d + b) for a, b in [(-1, 0), (1, 0), (0, -1), (0, 1)]) and r(4) < .1:
-                things += sprite(0, x + S // 2, y + 15, r, t)  # boats only on real days with water on all four sides
+            elif (w, d) in routes:
+                things += boat(w, d, *routes[w, d], r, t)
             elif not count(w, d + 1) and r(0) < .12:  # no waves right behind land, where they'd peek over roofs
                 waves += f'M{x + 5} {y + 10}q2.5-2.5 5 0t5 0'
 
