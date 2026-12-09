@@ -14,7 +14,7 @@ Turns a GitHub contribution graph into a little village. When GitHub is in dark 
 | 3-5 | House |
 | 6+ | Building (taller on busier days) |
 
-Under the island stands a town board with your name and a breakdown of the year: commits, pull requests, issues, reviews and new repositories. That breakdown only comes from the GitHub GraphQL API, so the board appears when a token is available (always, in the Action).
+A soft diagonal light wash sits over the whole scene: sunrise colors (warm gold easing into coral) in the day village, sunset colors (amber fading into violet dusk) in the night village. The light comes from a low sun just past the top-left corner: it glows on the sea and twinkles on the water nearby, walls and roofs facing it catch the light, shadows stretch away from it, and a few gulls glide across towards it.
 
 ## Put it on your profile
 
@@ -61,7 +61,7 @@ Run it once from the **Actions** tab, then add the image to your profile README.
 | --- | --- | --- |
 | `username` | Repository owner | GitHub user whose contribution graph becomes the village. |
 | `path` | `village.svg` | Where to write the SVG. The night version goes next to it, with `-dark` added to the name. Missing folders are created. |
-| `token` | The workflow's token | Used to read the graph and the town board stats from the GitHub GraphQL API. You don't need to set it. |
+| `token` | The workflow's token | Used to read the graph from the GitHub GraphQL API, which also covers private contributions if you opted in. You don't need to set it. |
 
 ## Run it locally
 
@@ -71,9 +71,9 @@ Needs Python 3.8 or newer. There are no dependencies.
 python village.py <github-username> [output.svg]
 ```
 
-This writes `village.svg` and the night version, `village-dark.svg`. Without a token it reads your public contributions page, so there's nothing to set up, but there is no town board. To read from the GitHub API like the Action does and get the board, set `GITHUB_TOKEN` to a personal access token first.
+This writes `village.svg` and the night version, `village-dark.svg`. Without a token it reads your public contributions page, so there's nothing to set up. To read from the GitHub API like the Action does (and pick up private contributions too, if you opted in), set `GITHUB_TOKEN` to a personal access token first.
 
-To try it out without anyone's data, use `--random` instead of a username. It makes up a contribution graph and board stats, so each run gives a different village.
+To try it out without anyone's data, use `--random` instead of a username. It makes up a contribution graph, so each run gives a different village.
 
 ```sh
 python village.py --random [output.svg]

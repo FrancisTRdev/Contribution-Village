@@ -11,7 +11,7 @@ inputs:
     description: Where to write the SVG, relative to the workspace. The night version for dark mode goes next to it, with -dark added to the name.
     default: village.svg
   token:
-    description: Token for reading the contribution graph and the town board stats from the GitHub GraphQL API. The workflow's own token works.
+    description: Token for reading the contribution graph from the GitHub GraphQL API. The workflow's own token works.
     default: ${{ github.token }}
 runs:
   using: composite
